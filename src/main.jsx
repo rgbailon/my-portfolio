@@ -35,6 +35,9 @@ function createEnemy(world) {
   return {
     x, y, kind, radius, hp, maxHp: hp, speed, wobble: random(0, 9), phase: random(0, Math.PI * 2),
     driftX: Math.cos(driftAngle) * speed, driftY: Math.sin(driftAngle) * speed,
+    vx: kind === 'asteroid' ? Math.cos(driftAngle) * speed : 0,
+    vy: kind === 'asteroid' ? Math.sin(driftAngle) * speed : 0,
+    orbitDir: Math.random() < 0.5 ? -1 : 1, strafeClock: random(0.7, 1.8),
     spin: random(-1.6, 1.6), vertices, fireClock: random(0.8, 2.1), hitFlash: 0,
   };
 }
@@ -270,14 +273,49 @@ function App() {
         for (const enemy of world.enemies) {
           enemy.hitFlash = Math.max(0, enemy.hitFlash - dt);
           const ex = player.x - enemy.x; const ey = player.y - enemy.y; const dist = Math.max(1, Math.hypot(ex, ey));
+          const ux = ex / dist; const uy = ey / dist;
+
           if (enemy.kind === 'asteroid') {
+            // Rocks keep their own momentum and slowly curve toward the arena center.
             enemy.phase += enemy.spin * dt;
-            enemy.x += (enemy.driftX + ex / dist * enemy.speed * 0.14) * dt;
-            enemy.y += (enemy.driftY + ey / dist * enemy.speed * 0.14) * dt;
+            enemy.vx += ux * enemy.speed * 0.12 * dt;
+            enemy.vy += uy * enemy.speed * 0.12 * dt;
+            const speed = Math.hypot(enemy.vx, enemy.vy);
+            const maxSpeed = enemy.speed * 1.45;
+            if (speed > maxSpeed) { enemy.vx = enemy.vx / speed * maxSpeed; enemy.vy = enemy.vy / speed * maxSpeed; }
+            enemy.x += enemy.vx * dt; enemy.y += enemy.vy * dt;
           } else {
-            const side = enemy.kind === 'drone' ? Math.sin(world.time * 2 + enemy.wobble) * 0.13 : 0;
-            enemy.phase = Math.atan2(ey, ex) + Math.PI / 2;
-            enemy.x += (ex / dist + side) * enemy.speed * dt; enemy.y += (ey / dist - side) * enemy.speed * dt;
+            // Ships strafe around the player, periodically switch sides, and dodge incoming shots.
+            enemy.strafeClock -= dt;
+            if (enemy.strafeClock <= 0) { enemy.orbitDir *= -1; enemy.strafeClock = random(0.65, 1.55); }
+            const desiredDistance = enemy.kind === 'bomber' ? 230 : enemy.kind === 'fighter' ? 155 : 105;
+            const radial = dist > desiredDistance ? 0.82 : dist < desiredDistance * 0.68 ? -0.78 : 0.08;
+            const strafe = enemy.kind === 'bomber' ? 0.42 : enemy.kind === 'fighter' ? 0.86 : 1.12;
+            let targetX = (ux * radial - uy * enemy.orbitDir * strafe) * enemy.speed;
+            let targetY = (uy * radial + ux * enemy.orbitDir * strafe) * enemy.speed;
+
+            let separationX = 0; let separationY = 0;
+            for (const other of world.enemies) {
+              if (other === enemy) continue;
+              const sx = enemy.x - other.x; const sy = enemy.y - other.y;
+              const gap = Math.hypot(sx, sy);
+              const safeGap = enemy.radius + other.radius + 22;
+              if (gap > 0 && gap < safeGap) { separationX += sx / gap * (1 - gap / safeGap); separationY += sy / gap * (1 - gap / safeGap); }
+            }
+            targetX += separationX * enemy.speed * 1.5;
+            targetY += separationY * enemy.speed * 1.5;
+
+            const threateningShot = world.bullets.find((bullet) => Math.hypot(bullet.x - enemy.x, bullet.y - enemy.y) < enemy.radius + 34);
+            if (threateningShot) { targetX += -uy * enemy.orbitDir * enemy.speed * 0.9; targetY += ux * enemy.orbitDir * enemy.speed * 0.9; }
+            const targetSpeed = Math.hypot(targetX, targetY) || 1;
+            targetX = targetX / targetSpeed * enemy.speed;
+            targetY = targetY / targetSpeed * enemy.speed;
+            const turn = Math.min(1, dt * (enemy.kind === 'fighter' ? 3.8 : 2.2));
+            enemy.vx += (targetX - enemy.vx) * turn;
+            enemy.vy += (targetY - enemy.vy) * turn;
+            enemy.x += enemy.vx * dt; enemy.y += enemy.vy * dt;
+            enemy.phase = Math.atan2(enemy.vy, enemy.vx) + Math.PI / 2;
+
             enemy.fireClock -= dt;
             if ((enemy.kind === 'fighter' || enemy.kind === 'bomber') && dist < 440 && dist > 100 && enemy.fireClock <= 0) {
               const shotAngle = Math.atan2(ey, ex); const shotSpeed = enemy.kind === 'bomber' ? 225 : 255;
