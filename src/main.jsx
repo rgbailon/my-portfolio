@@ -6,6 +6,7 @@ import './styles.css';
 const BEST_KEY = 'neon-outrun-best';
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const random = (min, max) => Math.random() * (max - min) + min;
+const getInputKey = (event) => event.code === 'Space' ? ' ' : event.code.startsWith('Key') ? event.code.slice(3).toLowerCase() : event.key.toLowerCase();
 
 function createWorld(width, height) {
   const world = {
@@ -30,6 +31,8 @@ function createEnemy(world, visible = false, visibleEdge = null) {
   const speed = (kind === 'asteroid' ? random(48, 68) : kind === 'bomber' ? 62 : kind === 'fighter' ? random(112, 142) : random(92, 118)) + world.wave * 4;
   const targetAngle = Math.atan2(world.player.y - y, world.player.x - x);
   const driftAngle = targetAngle + random(-0.6, 0.6);
+  const orbitDir = Math.random() < 0.5 ? -1 : 1;
+  const initialShipAngle = targetAngle + orbitDir * 0.42;
   const vertices = Array.from({ length: 9 }, (_, index) => {
     const angle = index * Math.PI * 2 / 9;
     const distance = radius * random(0.72, 1.14);
@@ -38,9 +41,9 @@ function createEnemy(world, visible = false, visibleEdge = null) {
   return {
     x, y, kind, radius, hp, maxHp: hp, speed, wobble: random(0, 9), phase: random(0, Math.PI * 2),
     driftX: Math.cos(driftAngle) * speed, driftY: Math.sin(driftAngle) * speed,
-    vx: kind === 'asteroid' ? Math.cos(driftAngle) * speed : 0,
-    vy: kind === 'asteroid' ? Math.sin(driftAngle) * speed : 0,
-    orbitDir: Math.random() < 0.5 ? -1 : 1,
+    vx: kind === 'asteroid' ? Math.cos(driftAngle) * speed : Math.cos(initialShipAngle) * speed * 0.82,
+    vy: kind === 'asteroid' ? Math.sin(driftAngle) * speed : Math.sin(initialShipAngle) * speed * 0.82,
+    orbitDir,
     maneuver: kind === 'bomber' ? 'orbit' : 'sweep', maneuverClock: random(2.1, 3.6),
     spin: random(-1.6, 1.6), vertices, fireClock: random(0.8, 2.1), hitFlash: 0,
   };
@@ -70,19 +73,21 @@ function roundedRect(ctx, x, y, width, height, radius) {
 }
 
 function drawBackground(ctx, world, width, height) {
+  const sceneTime = world?.time ?? performance.now() / 1000;
   const bg = ctx.createLinearGradient(0, 0, width, height);
   bg.addColorStop(0, '#0a1220'); bg.addColorStop(0.58, '#090e19'); bg.addColorStop(1, '#101020');
   ctx.fillStyle = bg; ctx.fillRect(0, 0, width, height);
   ctx.save();
   ctx.strokeStyle = 'rgba(115,151,198,0.075)'; ctx.lineWidth = 1;
-  const grid = 48; const shift = (world?.time ?? 0) * 8 % grid;
+  const grid = 48; const shift = sceneTime * 28 % grid;
   for (let x = 0; x <= width; x += grid) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, height); ctx.stroke(); }
   for (let y = -grid + shift; y <= height; y += grid) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke(); }
   ctx.fillStyle = 'rgba(170,199,255,0.42)';
   for (let i = 0; i < 58; i++) {
-    const x = ((i * 197.3) % width);
-    const y = ((i * 97.7 + (world?.time ?? 0) * (8 + i % 5)) % height);
-    const twinkle = 0.35 + Math.sin((world?.time ?? 0) * 1.8 + i) * 0.22;
+    const time = sceneTime;
+    const x = ((i * 197.3 + time * (i % 2 === 0 ? 7 : -7)) % width + width) % width;
+    const y = ((i * 97.7 + time * (24 + i % 5 * 8)) % height + height) % height;
+    const twinkle = 0.35 + Math.sin(time * 1.8 + i) * 0.22;
     ctx.globalAlpha = twinkle; ctx.fillRect(x, y, i % 8 === 0 ? 2 : 1, i % 8 === 0 ? 2 : 1);
   }
   ctx.globalAlpha = 1;
@@ -194,7 +199,7 @@ function App() {
   const phaseChangeRef = useRef(() => {});
   const inputRef = useRef({ keys: {}, fire: false, firePressed: false, moveX: 0, moveY: 0 });
   const [phase, setPhase] = useState('ready');
-  const [hud, setHud] = useState({ score: 0, wave: 1, hp: 100, kills: 0 });
+  const [hud, setHud] = useState({ score: 0, wave: 1, hp: 100, kills: 0, contacts: 0 });
   const [best, setBest] = useState(() => Number(window.localStorage.getItem(BEST_KEY) || 0));
   const [touchMode, setTouchMode] = useState(false);
 
@@ -206,7 +211,7 @@ function App() {
     if (rect) worldRef.current = createWorld(rect.width, rect.height);
     canvasRef.current?.focus({ preventScroll: true });
     inputRef.current = { keys: {}, fire: false, firePressed: false, moveX: 0, moveY: 0 };
-    setHud({ score: 0, wave: 1, hp: 100, kills: 0 });
+    setHud({ score: 0, wave: 1, hp: 100, kills: 0, contacts: worldRef.current?.enemies.length || 0 });
     phaseChangeRef.current('playing');
   }, []);
 
@@ -231,17 +236,24 @@ function App() {
     const onPointerDown = (event) => { if (event.pointerType === 'mouse') { inputRef.current.fire = true; inputRef.current.firePressed = true; } onPointerMove(event); };
     const onPointerUp = (event) => { if (event.pointerType === 'mouse') inputRef.current.fire = false; };
     const onKeyDown = (event) => {
-      const key = event.key.toLowerCase();
-      if (['arrowup','arrowdown','arrowleft','arrowright',' '].includes(key)) event.preventDefault();
+      const key = getInputKey(event);
+      const movementKeys = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'];
+      if (movementKeys.includes(key) || key === ' ') event.preventDefault();
+      if (['ready', 'gameover'].includes(phaseRef.current) && (movementKeys.includes(key) || key === ' ')) {
+        startGame();
+        inputRef.current.keys[key] = true;
+        if (key === ' ') inputRef.current.firePressed = true;
+        return;
+      }
       if (key === ' ' && !inputRef.current.keys[key]) inputRef.current.firePressed = true;
       inputRef.current.keys[key] = true;
       if (key === 'escape' || key === 'p') { if (phaseRef.current === 'playing' || phaseRef.current === 'paused') { event.preventDefault(); if (phaseRef.current === 'playing') phaseChangeRef.current('paused'); else phaseChangeRef.current('playing'); } }
       if (key === 'enter' && ['ready','gameover'].includes(phaseRef.current)) startGame();
     };
-    const onKeyUp = (event) => { inputRef.current.keys[event.key.toLowerCase()] = false; };
+    const onKeyUp = (event) => { inputRef.current.keys[getInputKey(event)] = false; };
     const onBlur = () => { inputRef.current.keys = {}; inputRef.current.fire = false; if (phaseRef.current === 'playing') phaseChangeRef.current('paused'); };
     resize();
-    window.addEventListener('resize', resize); window.addEventListener('pointerup', onPointerUp); window.addEventListener('keydown', onKeyDown); window.addEventListener('keyup', onKeyUp); window.addEventListener('blur', onBlur);
+    window.addEventListener('resize', resize); window.addEventListener('pointerup', onPointerUp); window.addEventListener('keydown', onKeyDown, true); window.addEventListener('keyup', onKeyUp, true); window.addEventListener('blur', onBlur);
     canvas.addEventListener('pointermove', onPointerMove); canvas.addEventListener('pointerdown', onPointerDown);
 
     const frame = (now) => {
@@ -375,13 +387,13 @@ function App() {
       }
       drawScene(ctx, world, width, height, now, phaseRef.current);
       if (now - hudClock > 120) {
-        if (world) setHud({ score: world.score, wave: world.wave, hp: world.player.hp, kills: world.kills });
+        if (world) setHud({ score: world.score, wave: world.wave, hp: world.player.hp, kills: world.kills, contacts: world.enemies.length });
         hudClock = now;
       }
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
-    return () => { cancelAnimationFrame(raf); window.removeEventListener('resize', resize); window.removeEventListener('pointerup', onPointerUp); window.removeEventListener('keydown', onKeyDown); window.removeEventListener('keyup', onKeyUp); window.removeEventListener('blur', onBlur); canvas.removeEventListener('pointermove', onPointerMove); canvas.removeEventListener('pointerdown', onPointerDown); };
+    return () => { cancelAnimationFrame(raf); window.removeEventListener('resize', resize); window.removeEventListener('pointerup', onPointerUp); window.removeEventListener('keydown', onKeyDown, true); window.removeEventListener('keyup', onKeyUp, true); window.removeEventListener('blur', onBlur); canvas.removeEventListener('pointermove', onPointerMove); canvas.removeEventListener('pointerdown', onPointerDown); };
   }, [startGame, touchMode]);
 
   useEffect(() => {
@@ -416,7 +428,7 @@ function App() {
           <div className="hud-divider" />
           <div className="hud-stat wave-stat"><span className="hud-label">WAVE</span><strong>{String(hud.wave).padStart(2, '0')}<small> / ∞</small></strong></div>
           <div className="health-status"><span className="hud-label"><Heart size={12} /> HULL INTEGRITY</span><div className={`health-track ${healthClass}`}><i style={{ width: `${hud.hp}%` }} /></div><strong>{Math.ceil(hud.hp)}<small>%</small></strong></div>
-          <div className="kills-stat"><span className="hud-label">HOSTILES</span><strong>{String(hud.kills).padStart(2, '0')}</strong></div>
+          <div className="kills-stat"><span className="hud-label">ENEMIES</span><strong>{String(hud.contacts).padStart(2, '0')}</strong></div>
           <button className="pause-button" onClick={togglePause} disabled={phase === 'ready' || phase === 'gameover'} aria-label={phase === 'paused' ? 'Resume game' : 'Pause game'}>{phase === 'paused' ? <Play size={16} /> : <Pause size={16} />}</button>
         </section>
 
