@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Crosshair, Gamepad2, Heart, Pause, Play, RotateCcw, Shield, Sparkles, Zap } from 'lucide-react';
+import { ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Crosshair, Gamepad2, Heart, Pause, Play, RotateCcw, Sparkles, Zap } from 'lucide-react';
 import './styles.css';
 
 const BEST_KEY = 'neon-outrun-best';
@@ -11,17 +11,32 @@ function createWorld(width, height) {
   return {
     width, height, time: 0, score: 0, kills: 0, wave: 1,
     player: { x: width * 0.5, y: height * 0.68, radius: 13, hp: 100, invulnerable: 0, angle: -Math.PI / 2, fireClock: 0 },
-    bullets: [], enemies: [], particles: [], pickups: [], spawnClock: 0, shake: 0, pointer: { x: width * 0.55, y: height * 0.35, active: false },
+    bullets: [], hostileShots: [], enemies: [], particles: [], pickups: [], spawnClock: 0, shake: 0, pointer: { x: width * 0.55, y: height * 0.35, active: false },
   };
 }
 
 function createEnemy(world) {
   const edge = Math.floor(random(0, 4));
   const pad = 34;
-  let x = edge === 0 ? random(0, world.width) : edge === 1 ? world.width + pad : edge === 2 ? random(0, world.width) : -pad;
-  let y = edge === 0 ? -pad : edge === 1 ? random(0, world.height) : edge === 2 ? world.height + pad : random(0, world.height);
-  const heavy = world.wave >= 3 && Math.random() < Math.min(0.12 + world.wave * 0.025, 0.38);
-  return { x, y, radius: heavy ? 18 : random(11, 15), hp: heavy ? 3 : 1, maxHp: heavy ? 3 : 1, speed: (heavy ? 42 : random(58, 83)) + world.wave * (heavy ? 3 : 4), wobble: random(0, 9), phase: random(0, Math.PI * 2), heavy, hitFlash: 0 };
+  const x = edge === 0 ? random(0, world.width) : edge === 1 ? world.width + pad : edge === 2 ? random(0, world.width) : -pad;
+  const y = edge === 0 ? -pad : edge === 1 ? random(0, world.height) : edge === 2 ? world.height + pad : random(0, world.height);
+  const bomber = world.wave >= 3 && Math.random() < Math.min(0.12 + world.wave * 0.025, 0.38);
+  const kind = bomber ? 'bomber' : Math.random() < 0.43 ? 'asteroid' : Math.random() < 0.7 ? 'fighter' : 'drone';
+  const radius = kind === 'asteroid' ? random(14, 22) : kind === 'bomber' ? 19 : kind === 'fighter' ? 15 : random(11, 14);
+  const hp = kind === 'asteroid' ? 2 : kind === 'bomber' ? 4 : kind === 'fighter' ? 2 : 1;
+  const speed = (kind === 'asteroid' ? random(38, 55) : kind === 'bomber' ? 46 : kind === 'fighter' ? random(72, 96) : random(58, 83)) + world.wave * 3;
+  const targetAngle = Math.atan2(world.player.y - y, world.player.x - x);
+  const driftAngle = targetAngle + random(-0.6, 0.6);
+  const vertices = Array.from({ length: 9 }, (_, index) => {
+    const angle = index * Math.PI * 2 / 9;
+    const distance = radius * random(0.72, 1.14);
+    return { x: Math.cos(angle) * distance, y: Math.sin(angle) * distance };
+  });
+  return {
+    x, y, kind, radius, hp, maxHp: hp, speed, wobble: random(0, 9), phase: random(0, Math.PI * 2),
+    driftX: Math.cos(driftAngle) * speed, driftY: Math.sin(driftAngle) * speed,
+    spin: random(-1.6, 1.6), vertices, fireClock: random(0.8, 2.1), hitFlash: 0,
+  };
 }
 
 function burst(world, x, y, color, amount = 10) {
@@ -80,20 +95,41 @@ function drawShip(ctx, player, now) {
 
 function drawEnemy(ctx, enemy) {
   ctx.save(); ctx.translate(enemy.x, enemy.y); ctx.rotate(enemy.phase);
-  const color = enemy.heavy ? '#ffab63' : '#ff5f91';
-  ctx.shadowBlur = enemy.heavy ? 20 : 13; ctx.shadowColor = color;
-  ctx.fillStyle = enemy.hitFlash > 0 ? '#fff' : enemy.heavy ? '#512c37' : '#351b33';
-  ctx.strokeStyle = color; ctx.lineWidth = enemy.heavy ? 2.2 : 1.7;
+  const asteroid = enemy.kind === 'asteroid';
+  const bomber = enemy.kind === 'bomber';
+  const color = asteroid ? '#ffbd73' : bomber ? '#ff9b61' : enemy.kind === 'fighter' ? '#ff5f91' : '#cb83ff';
+  ctx.shadowBlur = bomber ? 20 : 14; ctx.shadowColor = color;
+  ctx.fillStyle = enemy.hitFlash > 0 ? '#fff' : asteroid ? '#453b3b' : bomber ? '#512c37' : '#351b33';
+  ctx.strokeStyle = color; ctx.lineWidth = bomber || asteroid ? 2 : 1.7;
   ctx.beginPath();
-  if (enemy.heavy) {
-    for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 - Math.PI / 2; const x = Math.cos(a) * enemy.radius; const y = Math.sin(a) * enemy.radius; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+  if (asteroid) {
+    enemy.vertices.forEach((point, index) => index ? ctx.lineTo(point.x, point.y) : ctx.moveTo(point.x, point.y));
+  } else if (enemy.kind === 'fighter' || bomber) {
+    ctx.moveTo(0, -enemy.radius * 1.25);
+    ctx.lineTo(enemy.radius * 0.47, -enemy.radius * 0.05);
+    ctx.lineTo(enemy.radius * 1.08, enemy.radius * 0.63);
+    ctx.lineTo(enemy.radius * 0.3, enemy.radius * 0.47);
+    ctx.lineTo(0, enemy.radius * 0.95);
+    ctx.lineTo(-enemy.radius * 0.3, enemy.radius * 0.47);
+    ctx.lineTo(-enemy.radius * 1.08, enemy.radius * 0.63);
+    ctx.lineTo(-enemy.radius * 0.47, -enemy.radius * 0.05);
   } else {
     ctx.moveTo(0, -enemy.radius); ctx.lineTo(enemy.radius * 0.82, 0); ctx.lineTo(0, enemy.radius); ctx.lineTo(-enemy.radius * 0.82, 0);
   }
   ctx.closePath(); ctx.fill(); ctx.stroke();
-  ctx.shadowBlur = 0; ctx.fillStyle = '#ffe3eb'; ctx.beginPath(); ctx.arc(0, 0, enemy.heavy ? 3 : 2.2, 0, Math.PI * 2); ctx.fill();
-  if (enemy.heavy && enemy.hp < enemy.maxHp) {
-    ctx.rotate(-enemy.phase); ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(-15, -enemy.radius - 8, 30, 3); ctx.fillStyle = '#ffad63'; ctx.fillRect(-15, -enemy.radius - 8, 30 * enemy.hp / enemy.maxHp, 3);
+  ctx.shadowBlur = 0;
+  if (asteroid) {
+    ctx.fillStyle = 'rgba(255,215,163,.45)';
+    ctx.beginPath(); ctx.arc(-enemy.radius * 0.25, -enemy.radius * 0.16, 2.2, 0, Math.PI * 2); ctx.arc(enemy.radius * 0.34, enemy.radius * 0.18, 1.6, 0, Math.PI * 2); ctx.fill();
+  } else {
+    ctx.fillStyle = enemy.kind === 'drone' ? '#f2d7ff' : '#ffe3eb';
+    ctx.beginPath(); ctx.arc(0, -enemy.radius * 0.08, bomber ? 3.5 : 2.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffbd73'; ctx.globalAlpha = 0.85;
+    ctx.fillRect(-enemy.radius * 0.65, enemy.radius * 0.65, 3, 5); ctx.fillRect(enemy.radius * 0.5, enemy.radius * 0.65, 3, 5);
+    ctx.globalAlpha = 1;
+  }
+  if ((bomber || asteroid) && enemy.hp < enemy.maxHp) {
+    ctx.rotate(-enemy.phase); ctx.fillStyle = 'rgba(0,0,0,.65)'; ctx.fillRect(-15, -enemy.radius - 9, 30, 3); ctx.fillStyle = color; ctx.fillRect(-15, -enemy.radius - 9, 30 * enemy.hp / enemy.maxHp, 3);
   }
   ctx.restore();
 }
@@ -114,6 +150,9 @@ function drawScene(ctx, world, width, height, now, phase) {
   for (const bullet of world.bullets) {
     ctx.save(); ctx.strokeStyle = '#7ff5ff'; ctx.lineWidth = 2; ctx.shadowColor = '#4eeeff'; ctx.shadowBlur = 12; ctx.beginPath(); ctx.moveTo(bullet.x - bullet.vx * 0.023, bullet.y - bullet.vy * 0.023); ctx.lineTo(bullet.x, bullet.y); ctx.stroke(); ctx.restore();
   }
+  for (const shot of world.hostileShots) {
+    ctx.save(); ctx.strokeStyle = '#ff8e85'; ctx.lineWidth = 2.4; ctx.shadowColor = '#ff5e83'; ctx.shadowBlur = 13; ctx.beginPath(); ctx.moveTo(shot.x - shot.vx * 0.025, shot.y - shot.vy * 0.025); ctx.lineTo(shot.x, shot.y); ctx.stroke(); ctx.restore();
+  }
   for (const enemy of world.enemies) drawEnemy(ctx, enemy);
   for (const particle of world.particles) {
     ctx.globalAlpha = clamp(particle.life / particle.maxLife, 0, 1); ctx.fillStyle = particle.color; ctx.shadowColor = particle.color; ctx.shadowBlur = 10; ctx.beginPath(); ctx.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2); ctx.fill();
@@ -131,7 +170,7 @@ function App() {
   const worldRef = useRef(null);
   const phaseRef = useRef('ready');
   const phaseChangeRef = useRef(() => {});
-  const inputRef = useRef({ keys: {}, fire: false, moveX: 0, moveY: 0 });
+  const inputRef = useRef({ keys: {}, fire: false, firePressed: false, moveX: 0, moveY: 0 });
   const [phase, setPhase] = useState('ready');
   const [hud, setHud] = useState({ score: 0, wave: 1, hp: 100, kills: 0 });
   const [best, setBest] = useState(() => Number(window.localStorage.getItem(BEST_KEY) || 0));
@@ -143,7 +182,7 @@ function App() {
   const startGame = useCallback(() => {
     const rect = canvasRef.current?.getBoundingClientRect();
     if (rect) worldRef.current = createWorld(rect.width, rect.height);
-    inputRef.current = { keys: {}, fire: false, moveX: 0, moveY: 0 };
+    inputRef.current = { keys: {}, fire: false, firePressed: false, moveX: 0, moveY: 0 };
     setHud({ score: 0, wave: 1, hp: 100, kills: 0 });
     phaseChangeRef.current('playing');
   }, []);
@@ -166,11 +205,12 @@ function App() {
       const rect = canvas.getBoundingClientRect(); const world = worldRef.current;
       if (world) { world.pointer.x = event.clientX - rect.left; world.pointer.y = event.clientY - rect.top; world.pointer.active = true; }
     };
-    const onPointerDown = (event) => { if (event.pointerType === 'mouse') inputRef.current.fire = true; onPointerMove(event); };
+    const onPointerDown = (event) => { if (event.pointerType === 'mouse') { inputRef.current.fire = true; inputRef.current.firePressed = true; } onPointerMove(event); };
     const onPointerUp = (event) => { if (event.pointerType === 'mouse') inputRef.current.fire = false; };
     const onKeyDown = (event) => {
       const key = event.key.toLowerCase();
       if (['arrowup','arrowdown','arrowleft','arrowright',' '].includes(key)) event.preventDefault();
+      if (key === ' ' && !inputRef.current.keys[key]) inputRef.current.firePressed = true;
       inputRef.current.keys[key] = true;
       if (key === 'escape' || key === 'p') { if (phaseRef.current === 'playing' || phaseRef.current === 'paused') { event.preventDefault(); if (phaseRef.current === 'playing') phaseChangeRef.current('paused'); else phaseChangeRef.current('playing'); } }
       if (key === 'enter' && ['ready','gameover'].includes(phaseRef.current)) startGame();
@@ -199,9 +239,10 @@ function App() {
           if (nearest) { aimX = nearest.x; aimY = nearest.y; } else { aimX = player.x; aimY = player.y - 100; }
         }
         player.angle = Math.atan2(aimY - player.y, aimX - player.x);
-        if ((keys[' '] || input.fire) && player.fireClock <= 0) {
+        if ((keys[' '] || input.fire || input.firePressed) && player.fireClock <= 0) {
           const angle = player.angle; world.bullets.push({ x: player.x + Math.cos(angle) * 17, y: player.y + Math.sin(angle) * 17, vx: Math.cos(angle) * 570, vy: Math.sin(angle) * 570, life: 0.82 });
-          player.fireClock = 0.16; burst(world, player.x + Math.cos(angle) * 16, player.y + Math.sin(angle) * 16, '#83f6ff', 3);
+          player.fireClock = 0.16; input.firePressed = false;
+          burst(world, player.x + Math.cos(angle) * 16, player.y + Math.sin(angle) * 16, '#83f6ff', 3);
         }
         world.spawnClock -= dt;
         const spawnRate = Math.max(0.36, 1.15 - (world.wave - 1) * 0.075);
@@ -213,10 +254,10 @@ function App() {
           for (let j = world.enemies.length - 1; j >= 0; j--) {
             const enemy = world.enemies[j];
             if (Math.hypot(enemy.x - bullet.x, enemy.y - bullet.y) < enemy.radius + 5) {
-              enemy.hp--; enemy.hitFlash = 0.08; burst(world, bullet.x, bullet.y, enemy.heavy ? '#ffc07c' : '#ff80a7', 4); world.bullets.splice(i, 1); hit = true;
+              enemy.hp--; enemy.hitFlash = 0.08; burst(world, bullet.x, bullet.y, enemy.kind === 'asteroid' ? '#ffc07c' : enemy.kind === 'bomber' ? '#ffae67' : '#ff80a7', 5); world.bullets.splice(i, 1); hit = true;
               if (enemy.hp <= 0) {
-                burst(world, enemy.x, enemy.y, enemy.heavy ? '#ffae67' : '#ff6397', enemy.heavy ? 23 : 13);
-                world.score += enemy.heavy ? 35 : 15; world.kills++; world.enemies.splice(j, 1);
+                burst(world, enemy.x, enemy.y, enemy.kind === 'asteroid' ? '#ffc07c' : enemy.kind === 'bomber' ? '#ffae67' : '#ff6397', enemy.kind === 'bomber' ? 24 : enemy.kind === 'asteroid' ? 18 : 14);
+                world.score += enemy.kind === 'bomber' ? 50 : enemy.kind === 'fighter' ? 30 : enemy.kind === 'asteroid' ? 20 : 15; world.kills++; world.enemies.splice(j, 1);
                 if (world.kills % 7 === 0) world.pickups.push({ x: enemy.x, y: enemy.y, life: 8 });
                 const nextWave = Math.floor(world.kills / 8) + 1;
                 if (nextWave > world.wave) { world.wave = nextWave; player.hp = Math.min(100, player.hp + 8); burst(world, player.x, player.y, '#78eeff', 22); }
@@ -227,11 +268,31 @@ function App() {
           if (hit) continue;
         }
         for (const enemy of world.enemies) {
-          enemy.phase += dt * (enemy.heavy ? 0.65 : 1.25); enemy.hitFlash = Math.max(0, enemy.hitFlash - dt);
+          enemy.hitFlash = Math.max(0, enemy.hitFlash - dt);
           const ex = player.x - enemy.x; const ey = player.y - enemy.y; const dist = Math.max(1, Math.hypot(ex, ey));
-          const side = Math.sin(world.time * 2 + enemy.wobble) * 0.13;
-          enemy.x += (ex / dist + side) * enemy.speed * dt; enemy.y += (ey / dist - side) * enemy.speed * dt;
-          if (dist < player.radius + enemy.radius && player.invulnerable <= 0) { player.hp = Math.max(0, player.hp - (enemy.heavy ? 30 : 20)); player.invulnerable = 0.78; world.shake = 8; burst(world, player.x, player.y, '#ff7797', 14); }
+          if (enemy.kind === 'asteroid') {
+            enemy.phase += enemy.spin * dt;
+            enemy.x += (enemy.driftX + ex / dist * enemy.speed * 0.14) * dt;
+            enemy.y += (enemy.driftY + ey / dist * enemy.speed * 0.14) * dt;
+          } else {
+            const side = enemy.kind === 'drone' ? Math.sin(world.time * 2 + enemy.wobble) * 0.13 : 0;
+            enemy.phase = Math.atan2(ey, ex) + Math.PI / 2;
+            enemy.x += (ex / dist + side) * enemy.speed * dt; enemy.y += (ey / dist - side) * enemy.speed * dt;
+            enemy.fireClock -= dt;
+            if ((enemy.kind === 'fighter' || enemy.kind === 'bomber') && dist < 440 && dist > 100 && enemy.fireClock <= 0) {
+              const shotAngle = Math.atan2(ey, ex); const shotSpeed = enemy.kind === 'bomber' ? 225 : 255;
+              world.hostileShots.push({ x: enemy.x, y: enemy.y, vx: Math.cos(shotAngle) * shotSpeed, vy: Math.sin(shotAngle) * shotSpeed, life: 2.7 });
+              enemy.fireClock = enemy.kind === 'bomber' ? 1.6 : random(2.1, 3.1);
+            }
+          }
+          if (dist < player.radius + enemy.radius && player.invulnerable <= 0) { player.hp = Math.max(0, player.hp - (enemy.kind === 'bomber' ? 30 : 20)); player.invulnerable = 0.78; world.shake = 8; burst(world, player.x, player.y, '#ff7797', 14); }
+        }
+        for (let i = world.hostileShots.length - 1; i >= 0; i--) {
+          const shot = world.hostileShots[i]; shot.x += shot.vx * dt; shot.y += shot.vy * dt; shot.life -= dt;
+          if (shot.life <= 0 || shot.x < 0 || shot.y < 0 || shot.x > width || shot.y > height) { world.hostileShots.splice(i, 1); continue; }
+          if (player.invulnerable <= 0 && Math.hypot(shot.x - player.x, shot.y - player.y) < player.radius + 5) {
+            player.hp = Math.max(0, player.hp - 12); player.invulnerable = 0.58; world.shake = 6; burst(world, shot.x, shot.y, '#ff8293', 8); world.hostileShots.splice(i, 1);
+          }
         }
         for (let i = world.pickups.length - 1; i >= 0; i--) {
           const pickup = world.pickups[i]; pickup.life -= dt;
@@ -271,7 +332,7 @@ function App() {
   }, []);
 
   const setMove = (x, y) => { inputRef.current.moveX = x; inputRef.current.moveY = y; };
-  const setFire = (value) => { inputRef.current.fire = value; };
+  const setFire = (value) => { inputRef.current.fire = value; if (value) inputRef.current.firePressed = true; };
   const healthClass = hud.hp > 55 ? 'health-good' : hud.hp > 25 ? 'health-warn' : 'health-danger';
 
   return (
@@ -300,7 +361,7 @@ function App() {
           <div className="corner-label corner-right"><span className="live-dot" /> LIVE SIGNAL</div>
 
           {phase !== 'playing' && <div className="screen-overlay">
-            {phase === 'ready' && <div className="overlay-card start-card"><div className="overlay-icon"><Gamepad2 size={27} /></div><span className="eyebrow">A ONE-PILOT SURVIVAL RUN</span><h2>THEY’RE<br /><em>COMING.</em></h2><p>Stay moving. Keep firing. See how long you can hold the sector.</p><button className="primary-button" onClick={startGame}><Play size={15} fill="currentColor" /> START RUN <span>ENTER</span></button><div className="overlay-hint"><span>{touchMode ? 'D-PAD TO MOVE' : 'WASD / ARROWS TO MOVE'}</span><span>{touchMode ? 'FIRE BUTTON TO SHOOT' : 'SPACE / CLICK TO FIRE'}</span></div></div>}
+            {phase === 'ready' && <div className="overlay-card start-card"><div className="overlay-icon"><Gamepad2 size={27} /></div><span className="eyebrow">A ONE-PILOT SURVIVAL RUN</span><h2>THEY’RE<br /><em>COMING.</em></h2><p>Destroy hostile ships, crack asteroids, and dodge return fire. Hold the sector as long as you can.</p><button className="primary-button" onClick={startGame}><Play size={15} fill="currentColor" /> START RUN <span>ENTER</span></button><div className="overlay-hint"><span>{touchMode ? 'D-PAD TO MOVE' : 'WASD / ARROWS TO MOVE'}</span><span>{touchMode ? 'FIRE BUTTON TO SHOOT' : 'SPACE / CLICK TO FIRE'}</span></div></div>}
             {phase === 'paused' && <div className="overlay-card pause-card"><div className="overlay-icon"><Pause size={25} /></div><span className="eyebrow">SIGNAL SUSPENDED</span><h2>TAKE A<br /><em>BREATHER.</em></h2><p>Your run is paused. The swarm can wait.</p><button className="primary-button" onClick={togglePause}><Play size={15} fill="currentColor" /> RESUME RUN <span>ESC</span></button><button className="secondary-button" onClick={startGame}><RotateCcw size={14} /> RESTART RUN</button></div>}
             {phase === 'gameover' && <div className="overlay-card gameover-card"><div className="overlay-icon"><Zap size={25} /></div><span className="eyebrow">SIGNAL LOST · WAVE {String(hud.wave).padStart(2, '0')}</span><h2>RUN<br /><em>ENDED.</em></h2><p>You cleared {hud.kills} hostiles and scored <b>{String(hud.score).padStart(5, '0')}</b>.</p><button className="primary-button" onClick={startGame}><RotateCcw size={15} /> RUN IT BACK <span>ENTER</span></button><div className="overlay-hint"><span>BEST SCORE {String(best).padStart(5, '0')}</span></div></div>}
           </div>}
@@ -317,7 +378,7 @@ function App() {
         </section>
 
         <footer className="control-bar">
-          <div className="control-help"><span className="control-icon"><Sparkles size={15} /></span><div><strong>HOW TO SURVIVE</strong><p>Move to dodge the swarm. Aim and fire before they close in.</p></div></div>
+          <div className="control-help"><span className="control-icon"><Sparkles size={15} /></span><div><strong>HOW TO SURVIVE</strong><p>Crack asteroids, dodge hostile ships, and keep firing before they close in.</p></div></div>
           <div className="key-legend"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> MOVE</span><span><kbd>SPACE</kbd> FIRE</span><span><kbd>ESC</kbd> PAUSE</span></div>
           <button className="restart-button" onClick={startGame}><RotateCcw size={14} /> NEW RUN</button>
         </footer>
