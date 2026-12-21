@@ -8,21 +8,24 @@ const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const random = (min, max) => Math.random() * (max - min) + min;
 
 function createWorld(width, height) {
-  return {
+  const world = {
     width, height, time: 0, score: 0, kills: 0, wave: 1,
     player: { x: width * 0.5, y: height * 0.68, radius: 13, hp: 100, invulnerable: 0, angle: -Math.PI / 2, fireClock: 0 },
-    bullets: [], hostileShots: [], enemies: [], particles: [], pickups: [], spawnClock: 0, shake: 0, pointer: { x: width * 0.55, y: height * 0.35, active: false },
+    bullets: [], hostileShots: [], enemies: [], particles: [], pickups: [], spawnClock: 0.8, shake: 0, pointer: { x: width * 0.55, y: height * 0.35, active: false },
   };
+  // Put a small, visible opening group on screen so the player sees movement immediately.
+  world.enemies = [createEnemy(world, true, 0), createEnemy(world, true, 1), createEnemy(world, true, 3)];
+  return world;
 }
 
-function createEnemy(world) {
-  const edge = Math.floor(random(0, 4));
-  const pad = 34;
-  const x = edge === 0 ? random(0, world.width) : edge === 1 ? world.width + pad : edge === 2 ? random(0, world.width) : -pad;
-  const y = edge === 0 ? -pad : edge === 1 ? random(0, world.height) : edge === 2 ? world.height + pad : random(0, world.height);
+function createEnemy(world, visible = false, visibleEdge = null) {
+  const edge = visibleEdge ?? Math.floor(random(0, 4));
+  const pad = visible ? 42 : 34;
+  const x = edge === 0 || edge === 2 ? random(38, world.width - 38) : edge === 1 ? (visible ? world.width - pad : world.width + pad) : (visible ? pad : -pad);
+  const y = edge === 0 ? (visible ? pad : -pad) : edge === 1 || edge === 3 ? random(42, world.height - 42) : (visible ? world.height - pad : world.height + pad);
   const bomber = world.wave >= 3 && Math.random() < Math.min(0.12 + world.wave * 0.025, 0.38);
   const kind = bomber ? 'bomber' : Math.random() < 0.43 ? 'asteroid' : Math.random() < 0.7 ? 'fighter' : 'drone';
-  const radius = kind === 'asteroid' ? random(14, 22) : kind === 'bomber' ? 19 : kind === 'fighter' ? 15 : random(11, 14);
+  const radius = kind === 'asteroid' ? random(20, 28) : kind === 'bomber' ? 23 : kind === 'fighter' ? 19 : random(16, 18);
   const hp = kind === 'asteroid' ? 2 : kind === 'bomber' ? 4 : kind === 'fighter' ? 2 : 1;
   const speed = (kind === 'asteroid' ? random(48, 68) : kind === 'bomber' ? 62 : kind === 'fighter' ? random(112, 142) : random(92, 118)) + world.wave * 4;
   const targetAngle = Math.atan2(world.player.y - y, world.player.x - x);
@@ -53,7 +56,17 @@ function burst(world, x, y, color, amount = 10) {
 
 function roundedRect(ctx, x, y, width, height, radius) {
   ctx.beginPath();
-  ctx.roundRect(x, y, width, height, radius);
+  const r = Math.min(radius, width / 2, height / 2);
+  if (typeof ctx.roundRect === 'function') {
+    ctx.roundRect(x, y, width, height, r);
+    return;
+  }
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + width - r, y); ctx.arcTo(x + width, y, x + width, y + r, r);
+  ctx.lineTo(x + width, y + height - r); ctx.arcTo(x + width, y + height, x + width - r, y + height, r);
+  ctx.lineTo(x + r, y + height); ctx.arcTo(x, y + height, x, y + height - r, r);
+  ctx.lineTo(x, y + r); ctx.arcTo(x, y, x + r, y, r);
+  ctx.closePath();
 }
 
 function drawBackground(ctx, world, width, height) {
@@ -108,7 +121,7 @@ function drawEnemy(ctx, enemy) {
   const bomber = enemy.kind === 'bomber';
   const color = asteroid ? '#ffbd73' : bomber ? '#ff9b61' : enemy.kind === 'fighter' ? '#ff5f91' : '#cb83ff';
   ctx.shadowBlur = bomber ? 20 : 14; ctx.shadowColor = color;
-  ctx.fillStyle = enemy.hitFlash > 0 ? '#fff' : asteroid ? '#453b3b' : bomber ? '#512c37' : '#351b33';
+  ctx.fillStyle = enemy.hitFlash > 0 ? '#fff' : asteroid ? '#76502f' : bomber ? '#793747' : '#612444';
   ctx.strokeStyle = color; ctx.lineWidth = bomber || asteroid ? 2 : 1.7;
   ctx.beginPath();
   if (asteroid) {
@@ -191,6 +204,7 @@ function App() {
   const startGame = useCallback(() => {
     const rect = canvasRef.current?.getBoundingClientRect();
     if (rect) worldRef.current = createWorld(rect.width, rect.height);
+    canvasRef.current?.focus({ preventScroll: true });
     inputRef.current = { keys: {}, fire: false, firePressed: false, moveX: 0, moveY: 0 };
     setHud({ score: 0, wave: 1, hp: 100, kills: 0 });
     phaseChangeRef.current('playing');
@@ -407,7 +421,7 @@ function App() {
         </section>
 
         <section className={`arena-shell phase-${phase}`} aria-label="Neon Outrun game">
-          <canvas ref={canvasRef} className="game-canvas" aria-label="Top-down arcade shooter game area" />
+          <canvas ref={canvasRef} className="game-canvas" tabIndex={0} aria-label="Top-down arcade shooter game area. Click Start, then use WASD or arrow keys to move." />
           <div className="arena-vignette" aria-hidden="true" />
           <div className="corner-label corner-left">SECTOR 07 <span>◈</span> {String(hud.wave).padStart(2, '0')}</div>
           <div className="corner-label corner-right"><span className="live-dot" /> LIVE SIGNAL</div>
