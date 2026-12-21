@@ -1,16 +1,20 @@
-# Rogelio Bailon — Portfolio
+# Neon Outrun
 
-A responsive React + Vite portfolio inspired by the supplied editorial portfolio layout. It uses a deep evergreen, muted gold, and warm brown palette, with a responsive card composition, navigation, capability and work sections, and generated monochrome editorial imagery.
+A responsive 2D top-down arcade shooter built with React, Vite, and the Canvas 2D API. Survive increasingly intense waves, score points, and collect health pickups.
 
-## Run locally
+## Play locally
 
 ```bash
 npm install
 npm run dev
 ```
 
-Create a production build with `npm run build`.
+## Controls
 
-## Before publishing
+- **WASD / Arrow keys** — move
+- **Mouse** — aim
+- **Space / click** — fire
+- **P / Escape** — pause or resume
+- **Touch screens** — use the directional pad and fire button
 
-Update the contact link in `src/main.jsx` with Rogelio's preferred email address. The current `mailto:` CTA opens a prefilled email draft without a recipient because no address was provided.
+Your best score is saved in browser local storage. Build for production with `npm run build`.
