@@ -24,7 +24,7 @@ function createEnemy(world) {
   const kind = bomber ? 'bomber' : Math.random() < 0.43 ? 'asteroid' : Math.random() < 0.7 ? 'fighter' : 'drone';
   const radius = kind === 'asteroid' ? random(14, 22) : kind === 'bomber' ? 19 : kind === 'fighter' ? 15 : random(11, 14);
   const hp = kind === 'asteroid' ? 2 : kind === 'bomber' ? 4 : kind === 'fighter' ? 2 : 1;
-  const speed = (kind === 'asteroid' ? random(38, 55) : kind === 'bomber' ? 46 : kind === 'fighter' ? random(72, 96) : random(58, 83)) + world.wave * 3;
+  const speed = (kind === 'asteroid' ? random(48, 68) : kind === 'bomber' ? 62 : kind === 'fighter' ? random(112, 142) : random(92, 118)) + world.wave * 4;
   const targetAngle = Math.atan2(world.player.y - y, world.player.x - x);
   const driftAngle = targetAngle + random(-0.6, 0.6);
   const vertices = Array.from({ length: 9 }, (_, index) => {
@@ -37,7 +37,8 @@ function createEnemy(world) {
     driftX: Math.cos(driftAngle) * speed, driftY: Math.sin(driftAngle) * speed,
     vx: kind === 'asteroid' ? Math.cos(driftAngle) * speed : 0,
     vy: kind === 'asteroid' ? Math.sin(driftAngle) * speed : 0,
-    orbitDir: Math.random() < 0.5 ? -1 : 1, strafeClock: random(0.7, 1.8),
+    orbitDir: Math.random() < 0.5 ? -1 : 1,
+    maneuver: kind === 'bomber' ? 'orbit' : 'sweep', maneuverClock: random(2.1, 3.6),
     spin: random(-1.6, 1.6), vertices, fireClock: random(0.8, 2.1), hitFlash: 0,
   };
 }
@@ -97,6 +98,11 @@ function drawShip(ctx, player, now) {
 }
 
 function drawEnemy(ctx, enemy) {
+  const travelSpeed = Math.hypot(enemy.vx || 0, enemy.vy || 0);
+  if (travelSpeed > 28) {
+    ctx.save(); ctx.globalAlpha = 0.28; ctx.strokeStyle = enemy.kind === 'asteroid' ? '#ffc07c' : '#ff75b1'; ctx.lineWidth = enemy.kind === 'asteroid' ? 2 : 2.5; ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = 9;
+    ctx.beginPath(); ctx.moveTo(enemy.x - enemy.vx * 0.11, enemy.y - enemy.vy * 0.11); ctx.lineTo(enemy.x, enemy.y); ctx.stroke(); ctx.restore();
+  }
   ctx.save(); ctx.translate(enemy.x, enemy.y); ctx.rotate(enemy.phase);
   const asteroid = enemy.kind === 'asteroid';
   const bomber = enemy.kind === 'bomber';
@@ -286,11 +292,19 @@ function App() {
             enemy.x += enemy.vx * dt; enemy.y += enemy.vy * dt;
           } else {
             // Ships strafe around the player, periodically switch sides, and dodge incoming shots.
-            enemy.strafeClock -= dt;
-            if (enemy.strafeClock <= 0) { enemy.orbitDir *= -1; enemy.strafeClock = random(0.65, 1.55); }
-            const desiredDistance = enemy.kind === 'bomber' ? 230 : enemy.kind === 'fighter' ? 155 : 105;
-            const radial = dist > desiredDistance ? 0.82 : dist < desiredDistance * 0.68 ? -0.78 : 0.08;
-            const strafe = enemy.kind === 'bomber' ? 0.42 : enemy.kind === 'fighter' ? 0.86 : 1.12;
+            enemy.maneuverClock -= dt;
+            if (enemy.maneuverClock <= 0) {
+              if (enemy.kind !== 'bomber' && enemy.maneuver !== 'dive' && Math.random() < 0.72) {
+                enemy.maneuver = 'dive'; enemy.maneuverClock = random(0.7, 1.15);
+              } else {
+                enemy.maneuver = enemy.kind === 'bomber' ? 'orbit' : 'sweep';
+                enemy.orbitDir *= -1; enemy.maneuverClock = random(2.1, 3.7);
+              }
+            }
+            const desiredDistance = enemy.kind === 'bomber' ? 265 : enemy.kind === 'fighter' ? 195 : 135;
+            const diving = enemy.maneuver === 'dive' && enemy.kind !== 'bomber';
+            const radial = diving ? 1.3 : dist > desiredDistance ? 0.76 : dist < desiredDistance * 0.66 ? -0.72 : 0.04;
+            const strafe = enemy.kind === 'bomber' ? 0.56 : enemy.kind === 'fighter' ? 0.92 : 1.16;
             let targetX = (ux * radial - uy * enemy.orbitDir * strafe) * enemy.speed;
             let targetY = (uy * radial + ux * enemy.orbitDir * strafe) * enemy.speed;
 
@@ -416,7 +430,7 @@ function App() {
         </section>
 
         <footer className="control-bar">
-          <div className="control-help"><span className="control-icon"><Sparkles size={15} /></span><div><strong>HOW TO SURVIVE</strong><p>Crack asteroids, dodge hostile ships, and keep firing before they close in.</p></div></div>
+          <div className="control-help"><span className="control-icon"><Sparkles size={15} /></span><div><strong>HOW TO SURVIVE</strong><p>Fighters sweep and dive; rocks drift across your path. Keep moving and fire.</p></div></div>
           <div className="key-legend"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> MOVE</span><span><kbd>SPACE</kbd> FIRE</span><span><kbd>ESC</kbd> PAUSE</span></div>
           <button className="restart-button" onClick={startGame}><RotateCcw size={14} /> NEW RUN</button>
         </footer>
