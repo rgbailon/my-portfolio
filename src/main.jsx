@@ -1,106 +1,119 @@
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ArrowDownRight, ArrowUpRight, Code2, Menu, X, Sparkles, Layers3 } from 'lucide-react';
+import { ArrowDown, ArrowRight, ArrowUpRight, Check, Code2, Menu, X, Layers3, MapPin, Sparkles } from 'lucide-react';
 import './styles.css';
 
-const projects = [
-  { number: '01', category: 'DIGITAL COMMERCE', title: 'A better way to shop.', text: 'Fast, considered storefronts that make the path from discovery to checkout feel effortless.', tags: ['React', 'Commerce', 'UX'], image: '/images/workspace.jpg', className: 'project-wide' },
-  { number: '02', category: 'PRODUCT EXPERIENCE', title: 'Clarity for complex tools.', text: 'Thoughtful dashboards that turn dense information into simple, useful decisions.', tags: ['Frontend', 'Product UI'], image: '/images/hero-developer.jpg', className: 'project-tall' },
-  { number: '03', category: 'CREATIVE DEVELOPMENT', title: 'A portfolio with a point of view.', text: 'Distinctive, responsive web experiences with the details that make a brand feel its own.', tags: ['Creative code', 'Responsive'], image: '/images/workspace.jpg', className: 'project-small' },
+const concepts = [
+  { id: '01', type: 'ECOMMERCE · CONCEPT', title: 'Everyday Goods', desc: 'A considered storefront for a modern essentials brand.', theme: 'shop', label: 'OBJECTS FOR SLOW LIVING' },
+  { id: '02', type: 'DASHBOARD · CONCEPT', title: 'Northstar Finance', desc: 'A calmer way to understand money and momentum.', theme: 'finance', label: 'YOUR MONEY, IN FOCUS' },
+  { id: '03', type: 'HEALTHCARE · CONCEPT', title: 'Goodwell Clinic', desc: 'A welcoming digital front door to better care.', theme: 'health', label: 'CARE THAT FEELS CLOSER' },
+  { id: '04', type: 'LOGISTICS · CONCEPT', title: 'Swiftmove', desc: 'A clear, reassuring journey from pickup to doorstep.', theme: 'travel', label: 'YOUR DELIVERY, AT A GLANCE' },
 ];
 
-const skills = ['React & modern JavaScript', 'Responsive interface development', 'Accessible, semantic HTML', 'Design systems & component libraries', 'Performance and quality'];
+const stack = ['React', 'JavaScript', 'HTML & CSS', 'Responsive UI', 'Vite', 'Accessibility'];
+
+function ProjectPreview({ theme, label }) {
+  return (
+    <div className={`preview preview-${theme}`} aria-hidden="true">
+      <div className="preview-top"><span className="preview-brand">{theme === 'shop' ? 'everyday.' : theme === 'finance' ? 'northstar' : theme === 'health' ? 'goodwell' : 'swiftmove'}</span><span className="preview-menu">☰</span></div>
+      <div className="preview-content">
+        <div className="preview-headline">{label}</div>
+        {theme === 'shop' && <><div className="shop-tiles"><i /><i /><i /></div><div className="preview-button">EXPLORE THE EDIT <ArrowRight size={8} /></div></>}
+        {theme === 'finance' && <><div className="balance"><small>TOTAL BALANCE</small><b>$12,840<span>.50</span></b></div><div className="chart"><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /></div><div className="chart-base" /></>}
+        {theme === 'health' && <><div className="health-row"><div className="health-image" /><div className="health-lines"><i /><i /><i /></div></div><div className="preview-button">BOOK A VISIT <ArrowRight size={8} /></div></>}
+        {theme === 'travel' && <><div className="trip-map"><span className="map-route" /><span className="map-pin pin-one" /><span className="map-pin pin-two" /></div><div className="trip-status"><span className="status-dot" /> ON THE WAY <b>2:45 PM</b></div></>}
+      </div>
+    </div>
+  );
+}
+
+function ProjectCard({ project }) {
+  return (
+    <article className="project-card">
+      <a className="project-preview-link" href="#contact" aria-label={`Ask about a project like ${project.title}`}>
+        <ProjectPreview theme={project.theme} label={project.label} />
+        <span className="project-arrow"><ArrowUpRight size={16} /></span>
+      </a>
+      <div className="project-meta"><span>{project.type}</span><span>{project.id}</span></div>
+      <h3>{project.title}</h3>
+      <p>{project.desc}</p>
+    </article>
+  );
+}
 
 function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const closeMenu = () => setMenuOpen(false);
   return (
-    <main className="page-shell">
-      <div className="backdrop-lines" aria-hidden="true" />
-      <div className="portfolio-grid">
-        <section className="panel cover" id="top">
-          <div className="cover-top">
-            <a className="wordmark" href="#top" aria-label="Rogelio Bailon home"><span>ROGELIO</span><span>BAILON</span></a>
-            <span className="micro-link">INDEPENDENT<br />WEB DEVELOPER</span>
-            <button className="menu-toggle" onClick={() => setMenuOpen(!menuOpen)} aria-label={menuOpen ? 'Close navigation' : 'Open navigation'}>{menuOpen ? <X /> : <Menu />}</button>
-            <nav className={menuOpen ? 'nav-links open' : 'nav-links'} aria-label="Main navigation">
-              <a href="#about" onClick={closeMenu}>About</a><a href="#work" onClick={closeMenu}>Work</a><a href="#contact" onClick={closeMenu}>Contact</a>
-            </nav>
-            <span className="orbit orbit-cover" aria-hidden="true" />
-          </div>
-          <div className="cover-photo"><img src="/images/hero-developer.jpg" alt="Black and white editorial portrait of a developer at work" /></div>
-          <div className="cover-title"><span>WEB</span><span>DEVELOPER<span className="period">.</span></span></div>
-          <div className="cover-bottom">
-            <p>Design-minded development<br />for the modern web.</p>
-            <a className="round-link" href="#work" aria-label="Explore selected work"><ArrowDownRight size={23} /></a>
-          </div>
-          <div className="stripe stripe-cover" aria-hidden="true" />
-          <span className="cover-index">RB — 2025 / 26</span>
-        </section>
+    <main className="site-shell" id="top">
+      <div className="ambient ambient-one" aria-hidden="true" /><div className="ambient ambient-two" aria-hidden="true" />
+      <div className="site-layout">
+        <div className="left-column">
+          <section className="hero-card card" id="about">
+            <header className="topbar">
+              <a href="#top" className="brand" aria-label="Rogelio Bailon home">Rogelio<span>.</span></a>
+              <nav className={menuOpen ? 'navigation navigation-open' : 'navigation'} aria-label="Main navigation">
+                <a href="#about" onClick={closeMenu}>About me</a><a href="#work" onClick={closeMenu}>Projects</a><a href="#contact" onClick={closeMenu}>Contact</a>
+              </nav>
+              <a className="nav-cta" href="#contact">Let’s talk <ArrowUpRight size={14} /></a>
+              <button className="menu-toggle" onClick={() => setMenuOpen(!menuOpen)} aria-label={menuOpen ? 'Close navigation' : 'Open navigation'}>{menuOpen ? <X /> : <Menu />}</button>
+            </header>
+            <div className="hero-details">
+              <div className="hero-stat"><strong>WEB</strong><span>Developer</span></div>
+              <div className="hero-stat"><strong>PH</strong><span>Based in the Philippines</span></div>
+              <div className="hero-tags"><span>React</span><span>Web apps</span><span>Responsive UI</span><span>Frontend</span></div>
+              <a href="#work" className="scroll-seal" aria-label="Scroll to selected concepts"><span>SCROLL TO EXPLORE · SCROLL TO EXPLORE ·</span><i><ArrowDown size={16} /></i></a>
+            </div>
+            <div className="hero-role"><Code2 size={25} strokeWidth={1.6} /><span>WEB<br />DEVELOPER</span></div>
+            <div className="hero-intro"><span className="hello-star">✳</span><p>Hey, I’m Rogelio — I build thoughtful websites and digital experiences that make the useful feel effortless.</p></div>
+            <div className="hero-title"><span>I AM</span><span>ROGELIO<span className="hero-period">.</span></span></div>
+            <div className="portrait-wrap"><img src="/images/portrait-cutout.jpg" alt="Illustrative portrait placeholder for Rogelio Bailon" /></div>
+            <div className="hero-side-title">DIGITAL EXPERIENCES, BUILT WITH CARE.</div>
+            <div className="hero-bottomline"><span>DESIGN-MINDED DEVELOPMENT</span><span>01 / 04</span></div>
+          </section>
 
-        <section className="panel intro" id="about">
-          <div className="intro-ornaments"><span className="orbit orbit-intro" /><span className="stripe stripe-intro" /></div>
-          <div className="intro-copy">
-            <p className="eyebrow"><span className="gold-dot" /> A LITTLE ABOUT ME</p>
-            <h1>Thoughtful code.<br />Memorable digital<br /><em>experiences.</em></h1>
-            <p className="intro-body">I’m Rogelio Bailon, a web developer who brings design and technology together. I build polished, reliable websites that feel just as good to use as they look.</p>
-            <a className="text-link" href="#contact">LET’S MAKE SOMETHING <ArrowUpRight size={15} /></a>
-          </div>
-          <div className="intro-photo"><img src="/images/workspace.jpg" alt="Hands working at a laptop" /></div>
-          <div className="intro-side-label">BUILDING FOR THE WEB — WITH CARE</div>
-          <div className="intro-footer"><span>BASED IN THE PHILIPPINES</span><span>OPEN TO GOOD IDEAS <span className="live-dot" /></span></div>
-        </section>
+          <section className="about-card card">
+            <div className="about-copy">
+              <span className="kicker"><i /> A LITTLE ABOUT ME</span>
+              <h2>Curious by nature.<br /><em>Developer by craft.</em></h2>
+              <p>I’m Rogelio Bailon, a web developer who enjoys turning ideas into clear, useful experiences. I care about thoughtful details, accessible interfaces, and the small decisions that make a site feel easy to use.</p>
+              <div className="about-location"><MapPin size={14} /> CALABARZON, PHILIPPINES</div>
+            </div>
+            <div className="about-highlights">
+              <div className="highlight-card highlight-feature"><span className="highlight-icon"><Code2 size={17} /></span><strong>React<br />& Vite</strong><small>MY EVERYDAY BUILDING BLOCKS</small></div>
+              <div className="highlight-card highlight-note"><span className="note-star">✳</span><p>Good websites don’t just look right. They make the next step feel obvious.</p></div>
+              <div className="highlight-stats"><div><strong>01</strong><span>Thoughtful<br />interfaces</span></div><div><strong>∞</strong><span>Room to<br />keep learning</span></div></div>
+            </div>
+            <div className="about-orbit" aria-hidden="true" />
+          </section>
 
-        <section className="panel experience">
-          <div className="section-heading"><p className="eyebrow"><span className="gold-dot" /> WHAT I BRING</p><h2>Working<br />together<span className="period">.</span></h2></div>
-          <div className="experience-list">
-            {[
-              ['01', 'Frontend development', 'Clean, maintainable React interfaces built with attention to detail.'],
-              ['02', 'Responsive by default', 'Experiences that work beautifully across phones, tablets, and desktops.'],
-              ['03', 'Design-minded thinking', 'A close eye for typography, rhythm, color, and the little things.'],
-              ['04', 'Reliable delivery', 'Accessible, performant foundations made to grow with your product.'],
-            ].map(([num, title, description]) => <article className="experience-item" key={num}><span className="item-number">{num}</span><div><h3>{title}</h3><p>{description}</p></div><ArrowUpRight className="item-arrow" size={17} /></article>)}
-          </div>
-          <div className="experience-photo"><img src="/images/hero-developer.jpg" alt="Developer thinking through a new project" /></div>
-          <div className="experience-caption"><span>THE DETAILS MATTER</span><Code2 size={20} /></div>
-          <span className="experience-year">2025<br />—<br />2026</span>
-          <div className="stripe stripe-exp" aria-hidden="true" />
-        </section>
+          <section className="tools-card card">
+            <div className="tools-heading"><span className="kicker"><i /> THE TOOLKIT</span><span className="tools-flower"><Sparkles size={19} /></span></div>
+            <h2>Simple tools.<br /><em>Thoughtful results.</em></h2>
+            <div className="stack-list">{stack.map((item, index) => <span key={item}><b>0{index + 1}</b>{item}<Check size={13} /></span>)}</div>
+          </section>
+        </div>
 
-        <section className="panel work" id="work">
-          <div className="work-header">
-            <div><p className="eyebrow"><span className="gold-dot" /> SELECTED CAPABILITIES</p><h2>Good work<br />makes itself <em>felt.</em></h2></div>
-            <p className="work-intro">From the first sketch to the final detail, I care about making the web more useful, intuitive, and human.</p>
-          </div>
-          <div className="project-grid">
-            {projects.map((project) => <article className={`project-card ${project.className}`} key={project.number}>
-              <div className="project-image"><img src={project.image} alt="" /><span className="project-num">{project.number}</span><a href="#contact" className="project-arrow" aria-label={`Discuss a ${project.category.toLowerCase()} project`}><ArrowUpRight size={19} /></a></div>
-              <div className="project-info"><p className="project-category">{project.category}</p><h3>{project.title}</h3><p className="project-text">{project.text}</p><div className="tags">{project.tags.map(tag => <span key={tag}>{tag}</span>)}</div></div>
-            </article>)}
-          </div>
-          <div className="work-note"><span className="note-icon"><Layers3 size={18} /></span><p>GOOD WORK IS A TEAM SPORT. <span>Have a project in mind? Let’s shape it together.</span></p><a href="#contact" aria-label="Go to contact"><ArrowUpRight size={19} /></a></div>
-          <div className="stripe stripe-work" aria-hidden="true" />
-          <span className="work-vertical">MAKE IT USEFUL — MAKE IT LAST</span>
-        </section>
+        <aside className="right-column">
+          <section className="projects-section card" id="work">
+            <div className="projects-heading"><span className="kicker"><i /> EXPLORATIONS & CAPABILITIES</span><h2>Selected<br /><em>Projects.</em></h2><p>A few directions I love building in. These are concept explorations—not client work.</p></div>
+            <div className="projects-grid">{concepts.map((project) => <ProjectCard key={project.id} project={project} />)}</div>
+            <a className="view-all" href="#contact">Have a project in mind? <span><ArrowUpRight size={15} /></span></a>
+          </section>
 
-        <section className="panel skills" aria-labelledby="skills-title">
-          <p className="eyebrow"><span className="gold-dot" /> MY TOOLKIT</p>
-          <h2 id="skills-title">Built with<br /><em>intention.</em></h2>
-          <p className="skills-lead">A flexible toolkit for turning ideas into clear, capable web experiences.</p>
-          <ul>{skills.map((skill, i) => <li key={skill}><span>0{i + 1}</span>{skill}<ArrowUpRight size={14} /></li>)}</ul>
-          <div className="skills-mark"><Sparkles size={18} /><span>CURIOUS BY NATURE</span></div>
-          <span className="orbit orbit-skills" aria-hidden="true" />
-        </section>
+          <section className="trusted-card card">
+            <div className="trusted-heading"><div><span className="kicker"><i /> MY TOOLKIT</span><h2>Good things<br />work <em>together.</em></h2></div><p>Comfortable working across the core building blocks of the web.</p></div>
+            <div className="tool-logos"><span>React</span><span>JavaScript</span><span>HTML5</span><span>CSS3</span><span>Vite</span><span>Git</span><span>Responsive</span><span>Accessible</span></div>
+          </section>
 
-        <section className="panel thankyou" id="contact">
-          <div className="thankyou-top"><span className="eyebrow"><span className="gold-dot" /> YOUR NEXT CHAPTER</span><span className="availability"><span className="live-dot" /> AVAILABLE FOR PROJECTS</span></div>
-          <div className="thankyou-image"><img src="/images/hero-developer.jpg" alt="A thoughtful moment at work" /><div className="image-stamp">GOOD<br />IDEAS<br /><span>START HERE</span></div></div>
-          <div className="thankyou-copy"><p className="eyebrow">HAVE SOMETHING IN MIND?</p><h2>Let’s build<br />what’s <em>next.</em></h2><a className="contact-link" href="mailto:?subject=Let%27s%20build%20something%20great">START A CONVERSATION <ArrowUpRight size={18} /></a></div>
-          <div className="thankyou-footer"><span>ROGELIO BAILON © 2025</span><a href="#top">BACK TO TOP ↑</a></div>
-          <span className="orbit orbit-thanks" aria-hidden="true" /><div className="stripe stripe-thanks" aria-hidden="true" />
-        </section>
+          <section className="contact-card card" id="contact">
+            <div className="contact-photo"><img src="/images/workspace.jpg" alt="Laptop and hands at a desk" /></div>
+            <div className="contact-content"><span className="kicker"><i /> OPEN TO GOOD IDEAS</span><h2>Let’s make<br />something <em>useful.</em></h2><p>Have a site, product, or interesting problem in mind? I’d love to hear about it.</p><a href="mailto:?subject=Let%27s%20build%20something%20great" className="contact-button">START A CONVERSATION <ArrowUpRight size={16} /></a></div>
+            <div className="contact-footer"><span>ROGELIO BAILON · WEB DEVELOPER</span><a href="#top">BACK TO TOP ↑</a></div>
+          </section>
+        </aside>
       </div>
-      <footer className="site-footer"><span>INDEPENDENTLY BUILT WITH CARE</span><span>RB — WEB DEVELOPER</span><a href="#top">SCROLL TO TOP ↑</a></footer>
+      <footer className="site-footer"><span>MADE WITH CURIOSITY <span>✳</span> AND REACT</span><span>© 2026 ROGELIO BAILON</span></footer>
     </main>
   );
 }
